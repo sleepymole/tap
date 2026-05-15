@@ -1,0 +1,184 @@
+import { countTokens } from "../../llm/countTokens";
+import { SnippetPayload } from "../snippets";
+import {
+  AutocompleteCodeSnippet,
+  AutocompleteSnippet,
+  AutocompleteSnippetType,
+} from "../snippets/types";
+import { HelperVars } from "../util/HelperVars";
+import { formatOpenedFilesContext } from "./formatOpenedFilesContext";
+
+import { isValidSnippet } from "./validation";
+
+const getRemainingTokenCount = (helper: HelperVars): number => {
+  const tokenCount = countTokens(helper.prunedCaretWindow, helper.modelName);
+
+  return helper.options.maxPromptTokens - tokenCount;
+};
+
+const TOKEN_BUFFER = 10; // We may need extra tokens for snippet description etc.
+
+/**
+ * Shuffles an array in place using the Fisher-Yates algorithm.
+ * @param array The array to shuffle.
+ * @returns The shuffled array.
+ */
+const shuffleArray = <T>(array: T[]): T[] => {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+};
+
+function filterSnippetsAlreadyInCaretWindow(
+  snippets: AutocompleteCodeSnippet[],
+  caretWindow: string,
+): AutocompleteCodeSnippet[] {
+  return snippets.filter(
+    (s) => s.content.trim() !== "" && !caretWindow.includes(s.content.trim()),
+  );
+}
+
+export const getSnippets = (
+  helper: HelperVars,
+  payload: SnippetPayload,
+): AutocompleteSnippet[] => {
+  const snippets = {
+    recentlyVisitedRanges: payload.recentlyVisitedRangesSnippets,
+    recentlyEditedRanges: payload.recentlyEditedRangeSnippets,
+    recentlyOpenedFiles: payload.recentlyOpenedFileSnippets,
+    base: shuffleArray(
+      filterSnippetsAlreadyInCaretWindow(
+        [
+          ...payload.rootPathSnippets,
+          ...payload.importDefinitionSnippets,
+        ],
+        helper.prunedCaretWindow,
+      ),
+    ),
+  };
+
+  // Define snippets with their priorities
+  const snippetConfigs: {
+    key: keyof typeof snippets;
+    enabledOrPriority: boolean | number;
+    defaultPriority: number;
+    snippets: AutocompleteSnippet[];
+  }[] = [
+    {
+      key: "recentlyOpenedFiles",
+      enabledOrPriority: helper.options.useRecentlyOpened,
+      defaultPriority: 2,
+      snippets: payload.recentlyOpenedFileSnippets,
+    },
+    {
+      key: "recentlyVisitedRanges",
+      enabledOrPriority:
+        helper.options.experimental_includeRecentlyVisitedRanges ?? false,
+      defaultPriority: 3,
+      snippets: payload.recentlyVisitedRangesSnippets,
+    },
+    {
+      key: "recentlyEditedRanges",
+      enabledOrPriority:
+        helper.options.experimental_includeRecentlyEditedRanges ?? false,
+      defaultPriority: 4,
+      snippets: payload.recentlyEditedRangeSnippets,
+    },
+    {
+      key: "base",
+      enabledOrPriority: true,
+      defaultPriority: 99,
+      snippets: shuffleArray(
+        filterSnippetsAlreadyInCaretWindow(
+          [
+            ...payload.rootPathSnippets,
+            ...payload.importDefinitionSnippets,
+          ],
+          helper.prunedCaretWindow,
+        ),
+      ),
+    },
+  ];
+
+  // Create a readable order of enabled snippets
+  const snippetOrder = snippetConfigs
+    .filter(({ enabledOrPriority }) => enabledOrPriority)
+    .map(({ key, enabledOrPriority, defaultPriority }) => ({
+      key,
+      priority:
+        typeof enabledOrPriority === "number"
+          ? enabledOrPriority
+          : defaultPriority,
+    }))
+    .sort((a, b) => a.priority - b.priority);
+
+  const finalSnippets = [];
+  let remainingTokenCount = getRemainingTokenCount(helper);
+
+  // tracks already added filepaths for deduplication
+  const addedFilepaths = new Set<string>();
+
+  // Process snippets in priority order
+  for (const { key } of snippetOrder) {
+    // Special handling for recentlyOpenedFiles
+    if (key === "recentlyOpenedFiles" && helper.options.useRecentlyOpened) {
+      // Custom trimming
+      const processedSnippets = formatOpenedFilesContext(
+        payload.recentlyOpenedFileSnippets,
+        remainingTokenCount,
+        helper,
+        finalSnippets,
+        TOKEN_BUFFER,
+      );
+
+      // Add processed snippets to finalSnippets respecting token limits
+      for (const snippet of processedSnippets) {
+        if (!isValidSnippet(snippet)) continue;
+
+        const snippetSize =
+          countTokens(snippet.content, helper.modelName) + TOKEN_BUFFER;
+
+        if (remainingTokenCount >= snippetSize) {
+          finalSnippets.push(snippet);
+          addedFilepaths.add(snippet.filepath);
+          remainingTokenCount -= snippetSize;
+        } else {
+          continue;
+        }
+      }
+    } else {
+      // Normal processing for other snippet types
+      const snippetsToProcess = snippets[key].filter(
+        (snippet) =>
+          snippet.type !== AutocompleteSnippetType.Code ||
+          !addedFilepaths.has(snippet.filepath),
+      );
+
+      for (const snippet of snippetsToProcess) {
+        if (!isValidSnippet(snippet)) continue;
+
+        const snippetSize =
+          countTokens(snippet.content, helper.modelName) + TOKEN_BUFFER;
+
+        if (remainingTokenCount >= snippetSize) {
+          finalSnippets.push(snippet);
+
+          if ((snippet as AutocompleteCodeSnippet).filepath) {
+            addedFilepaths.add((snippet as AutocompleteCodeSnippet).filepath);
+          }
+
+          remainingTokenCount -= snippetSize;
+        } else {
+          continue;
+        }
+      }
+    }
+
+    // If we're out of tokens, no need to process more snippet types
+    if (remainingTokenCount <= 0) break;
+  }
+
+  return finalSnippets;
+};

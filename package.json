@@ -1,0 +1,119 @@
+{
+  "name": "tap",
+  "displayName": "Tap",
+  "description": "Lightweight AI autocomplete — tap Tab, code lands",
+  "version": "0.1.0",
+  "publisher": "tap",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Machine Learning",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Tap",
+      "properties": {
+        "tap.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable Tap autocomplete"
+        },
+        "tap.provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "ollama",
+            "anthropic"
+          ],
+          "default": "ollama",
+          "description": "LLM provider for autocomplete"
+        },
+        "tap.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for the provider"
+        },
+        "tap.apiBase": {
+          "type": "string",
+          "default": "",
+          "description": "API base URL (overrides provider default)"
+        },
+        "tap.model": {
+          "type": "string",
+          "default": "qwen2.5-coder:7b",
+          "description": "Model name"
+        },
+        "tap.contextLength": {
+          "type": "number",
+          "default": 8192,
+          "description": "Context window length for the model"
+        },
+        "tap.maxPromptTokens": {
+          "type": "number",
+          "default": 1024,
+          "description": "Maximum tokens in the autocomplete prompt"
+        },
+        "tap.debounceDelay": {
+          "type": "number",
+          "default": 350,
+          "description": "Debounce delay in milliseconds"
+        },
+        "tap.template": {
+          "type": "string",
+          "default": "",
+          "description": "Custom FIM template (overrides auto-detection)"
+        },
+        "tap.disableInFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "*.prompt"
+          ],
+          "description": "Glob patterns for files to disable autocomplete"
+        },
+        "tap.multilineCompletions": {
+          "type": "string",
+          "enum": [
+            "always",
+            "never",
+            "auto"
+          ],
+          "default": "auto",
+          "description": "Whether to generate multiline completions"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "package": "npm run build -- --minify && npx vsce package"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.2",
+    "@types/node": "^25.8.0",
+    "@types/uuid": "^10.0.0",
+    "@types/vscode": "^1.75.0",
+    "esbuild": "^0.20.0",
+    "fastest-levenshtein": "^1.0.16",
+    "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "diff": "^5.2.0",
+    "handlebars": "^4.7.8",
+    "ignore": "^5.3.0",
+    "lru-cache": "^10.2.0",
+    "quick-lru": "^7.3.0",
+    "uuid": "^9.0.0",
+    "web-tree-sitter": "^0.22.0"
+  }
+}
