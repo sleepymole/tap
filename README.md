@@ -2,7 +2,7 @@
 
 > Tap Tab, code lands.
 
-Lightweight AI autocomplete for VS Code. Powered by OpenAI, Ollama, or Anthropic.
+Lightweight AI autocomplete for VS Code.
 
 ## Features
 
