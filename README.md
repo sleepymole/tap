@@ -113,6 +113,10 @@ src/
     recentlyEdited.ts       # Track edits
 ```
 
+## Acknowledgments
+
+Tap is derived from the [Continue](https://github.com/continuedev/continue) autocomplete system, originally licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). We gratefully acknowledge the Continue team for their excellent work on the autocomplete pipeline, FIM templates, and context gathering architecture.
+
 ## License
 
-MIT
+[Apache License 2.0](LICENSE)

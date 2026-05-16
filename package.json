@@ -4,6 +4,7 @@
   "description": "Lightweight AI autocomplete — tap Tab, code lands",
   "version": "0.1.0",
   "publisher": "tap",
+  "license": "Apache-2.0",
   "engines": {
     "vscode": "^1.75.0"
   },
